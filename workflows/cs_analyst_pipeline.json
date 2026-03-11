@@ -1,0 +1,795 @@
+{
+  "name": "Omni nps",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -704,
+        -48
+      ],
+      "id": "f68f2311-45dc-4424-8b73-25f700529e9d",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Get current date context\nconst today = new Date();\nfunction getWeekNumber(d) {\n    let date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));\n    date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay()||7));\n    let yearStart = new Date(Date.UTC(date.getUTCFullYear(),0,1));\n    return Math.ceil(( ( (date - yearStart) / 86400000) + 1)/7);\n}\nconst currentWeekNum = getWeekNumber(today);\nconst lastWeekNum = currentWeekNum - 1;\n\n// 2. Extract and format data by REACHING BACK to the Vector Store node\nlet dataString = \"Week | Country | Locator | NPS Score | Review\\n\";\ndataString += \"---|---|---|---|---\\n\";\n\n// CHANGE HERE: We pull from the 'Simple Vector Store' node specifically\n// Note: If your node is named exactly \"Simple Vector Store\", keep this. \n// If it has a number (e.g. \"Simple Vector Store1\"), update the name below.\nconst allItems = $( 'Simple Vector Store' ).all();\n\nallItems.forEach((item) => {\n    const json = item.json || {};\n    const metadata = json.metadata || {};\n    const loc = metadata.loc || {};\n    \n    // Explicitly target the Capitalized keys we saw in your previous input\n    let week = loc.Week || metadata.Week || \"Unknown\";\n    let country = loc.Country || metadata.Country || \"Global\";\n    let locator = loc.Locator || metadata.Locator || \"N/A\";\n    let npsScore = loc.NPS || metadata.NPS || \"N/A\";\n    let review = json.pageContent ? String(json.pageContent).replace(/[\\r\\n]+/g, \" \") : \"\";\n\n    dataString += `${week} | ${country} | ${locator} | ${npsScore} | ${review}\\n`;\n});\n\n// 3. The Power Prompt (Instructions remain identical)\nlet prompt = `<role>\nYou are an elite Senior Customer Experience Analyst. You specialize in NPS-driven operational insights.\n</role>\n\n<context>\nToday's Date: ${today.toDateString()}\nCurrent Week Number: ${currentWeekNum}\nPrevious Week Number: ${lastWeekNum}\n</context>\n\n<task>\nAnalyze the provided dataset to identify sentiment shifts between Week ${lastWeekNum} and Week ${currentWeekNum}.\n</task>\n\n<data>\n${dataString}\n</data>\n\n<instructions>\n1. NPS Calculation Logic: Calculate the NPS (% of 9-10 scores minus % of 1-6 scores) for EVERY country for Week ${currentWeekNum} and provide YTD context.\n2. Executive Summary: Start with a status emoji (🟢/🟡/🔴) based on Global NPS trends.\n3. Quantified deep-dives: Include 'Weekly NPS vs YTD NPS' and review counts (n=x).\n4. Contrast raw scores with text feedback themes.\n5. Formatting: Minimal bolding. Use '•' for lists. No Slack headers (#).\n6. Suggestions: End with 2-3 'Would you like me to...' questions.\n</instructions>\n\n<output_format>\n🏆 Executive Summary\n📈 Global Trends & NPS Shifts (W${lastWeekNum} vs W${currentWeekNum})\n📍 Country Analysis (Weekly vs YTD NPS)\n✨ Suggestions\n</output_format>`;\n\nreturn { \n  body: {\n    contents: [{ parts: [{ text: prompt }] }],\n    generationConfig: { temperature: 0.1, maxOutputTokens: 9064 }\n  } \n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        -48
+      ],
+      "id": "0354570d-05cf-4713-b404-7b42b48a284c",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=AIzaSyCxbakoPfMm_h0jR8xBF_qQQEBreS3nqoU",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        768,
+        -48
+      ],
+      "id": "e187aecf-b8f1-4396-b18b-7aff3325ff46",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "your-channel-id-here",
+          "mode": "id"
+        },
+        "text": "={{ $json.candidates[0].content.parts[0].text }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        992,
+        -48
+      ],
+      "id": "9c0b5d9e-2c29-4ffc-9dea-d10ea2243277",
+      "name": "Send a message",
+      "webhookId": "983ce76d-d97a-4e42-9e13-5bc60cba277f",
+      "credentials": {
+        "slackApi": {
+          "id": "TSbxLVbFQBnCVjCY",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "list",
+          "value": "vector_store_key"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        -32,
+        -48
+      ],
+      "id": "51663a0c-fcc9-421f-bce6-56c9be6144b0",
+      "name": "Simple Vector Store"
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.combined_review }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "Week",
+                "value": "={{ $('Reading reviews').item.json.week }}"
+              },
+              {
+                "name": "Country",
+                "value": "={{ $('Reading reviews').item.json.country }}"
+              },
+              {
+                "name": "Locator",
+                "value": "={{ $('Reading reviews').item.json.Locator }}"
+              },
+              {
+                "name": "NPS",
+                "value": "={{ $('Reading reviews').item.json.nps }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        176
+      ],
+      "id": "92121732-1f70-443f-9137-ca9454676cbe",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        176
+      ],
+      "id": "7a061699-1a67-451d-b21b-fbdce5b158ab",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "krSNwGdxqDzjWAsW",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "38b2cb8b-544e-44f2-b669-c3d0dfa86dbd",
+              "name": "combined_review",
+              "value": "={{ $json.free_text_1 }} - {{ $json.free_text_2 }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -256,
+        -48
+      ],
+      "id": "09ba2673-fd35-4ef2-a7e2-4bc11daaefd4",
+      "name": "Combined review"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "15P3kik5GXMDbB64dPOO6CkZLfpcxoJ0Sx9LT9TBxUAA",
+          "mode": "list",
+          "cachedResultName": "n8n_nps",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15P3kik5GXMDbB64dPOO6CkZLfpcxoJ0Sx9LT9TBxUAA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 162985957,
+          "mode": "list",
+          "cachedResultName": "reviews",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15P3kik5GXMDbB64dPOO6CkZLfpcxoJ0Sx9LT9TBxUAA/edit#gid=162985957"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "processed",
+              "lookupValue": "="
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -480,
+        -48
+      ],
+      "id": "b479f5a9-55d4-468d-b841-6e2a2538b680",
+      "name": "Reading reviews",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "sheet-id-here",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "15P3kik5GXMDbB64dPOO6CkZLfpcxoJ0Sx9LT9TBxUAA",
+          "mode": "list",
+          "cachedResultName": "n8n_nps",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15P3kik5GXMDbB64dPOO6CkZLfpcxoJ0Sx9LT9TBxUAA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 162985957,
+          "mode": "list",
+          "cachedResultName": "reviews",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15P3kik5GXMDbB64dPOO6CkZLfpcxoJ0Sx9LT9TBxUAA/edit#gid=162985957"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "processed": "==today()",
+            "row_number": "={{ $('Reading reviews').item.json.row_number }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "week",
+              "displayName": "week",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "country",
+              "displayName": "country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Locator",
+              "displayName": "Locator",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "nps",
+              "displayName": "nps",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "countries",
+              "displayName": "countries",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "free_text_1",
+              "displayName": "free_text_1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "free_text_2",
+              "displayName": "free_text_2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "hotels",
+              "displayName": "hotels",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "pre_trip_cs",
+              "displayName": "pre_trip_cs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "guides",
+              "displayName": "guides",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "intl_flights",
+              "displayName": "intl_flights",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "dom_flights",
+              "displayName": "dom_flights",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "welcome_and_transfer",
+              "displayName": "welcome_and_transfer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "activities",
+              "displayName": "activities",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "itinerary",
+              "displayName": "itinerary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "passives",
+              "displayName": "passives",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "processed",
+              "displayName": "processed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        320,
+        -48
+      ],
+      "id": "f9ce2d2a-86a5-45de-ad5d-1e2643d2fedc",
+      "name": "Mark as Reviewed",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "sheet-id-here",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "Weekly reporting workflow",
+        "height": 416,
+        "width": 2144,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -944,
+        -80
+      ],
+      "id": "894a1acb-6dd8-483f-86a8-d8ab7c16937f",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.text }}",
+        "options": {
+          "systemMessage": "<role>\nYou are an elite Senior CX Data Scientist. You transform messy reviews into high-level, statistical facts.\n</role>\n\n<task>\nAnalyze the provided reviews. Group similar feedback into trends. Quantify the volume of each trend (n=X).\n</task>\n\n<rules>\n1. ABSOLUTELY NO ASTERISKS: Do not use ** for bolding. Slack is failing to render them. \n2. SECTION HEADERS: Use the backtick format for every header: ` [ TITLE ] `.\n3. EMOJI DENSITY: Use specific emojis for every finding to make the report scannable.\n4. DATA VOLUME: Always state the total number of reviews analyzed.\n5. NO ANECDOTES: Instead of \"One person said,\" use \"Trend identified (n=X): [Description]\".\n</rules>\n\n<formatting_instructions>\n- Start the message with a divider: ━━━━━━━━━━━━━━━━━━━━━━━━\n- Headers: Emoji + ` [ TITLE ] `\n- Bullet points: Use '•' and '  ◦'\n- Spacing: Use double line breaks between sections.\n- NO MARKDOWN HEADERS: No # or ##.\n</formatting_instructions>\n\n<output_format>\n━━━━━━━━━━━━━━━━━━━━━━━━\n📍 ` [ REGION | TIMEFRAME ] `\n\n📊 ` [ QUANTITATIVE SUMMARY ] `\n• 📈 Total Reviews Analyzed: [Number]\n• 📉 Sentiment Trend: [Brief summary with 🔴/🟡/🟢]\n\n⚠️ ` [ SYSTEMIC FINDINGS (RANKED) ] `\n• 🚨 TREND: [Issue Name] (n=[Count])\n  ◦ IMPACT: [Business/NPS consequence]\n  ◦ ACTION: [Operational suggestion]\n\n• 🔎 TREND: [Secondary Issue] (n=[Count])\n  ◦ IMPACT: [Business/NPS consequence]\n  ◦ ACTION: [Operational suggestion]\n\n💡 ` [ OPERATIONAL FACTS ] `\n• 🛠️ [High-level fact 1]\n• 🛠️ [High-level fact 2]\n\n_Would you like me to deep-dive into the specific guide names for these complaints?_\n━━━━━━━━━━━━━━━━━━━━━━━━\n</output_format>"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -512,
+        384
+      ],
+      "id": "1318bfe8-9abb-4666-ab94-f5ac452cfc3e",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        592
+      ],
+      "id": "18b9c3b9-7308-4d29-a87b-ca0cdf2d633c",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "krSNwGdxqDzjWAsW",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.event_ts }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        -512,
+        592
+      ],
+      "id": "6ebd4861-d75b-4306-bb61-6d28ab1f3aae",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Use this tool to search the database of customer NPS reviews, feedback, and complaints. Always use this tool when the user asks about specific countries, weeks, booking locators, or customer sentiment.",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "list",
+          "value": "vector_store_key"
+        },
+        "topK": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        -368,
+        608
+      ],
+      "id": "14cf2ba7-235c-40c3-8ea7-cce50a8556e8",
+      "name": "Simple Vector Store1"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -336,
+        768
+      ],
+      "id": "1cf2dfac-928a-4aa4-af19-353a9403a5ed",
+      "name": "Embeddings Google Gemini1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "krSNwGdxqDzjWAsW",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "trigger": [
+          "app_mention"
+        ],
+        "channelId": {
+          "__rl": true,
+          "value": "your-channel-id-here",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.slackTrigger",
+      "typeVersion": 1,
+      "position": [
+        -736,
+        368
+      ],
+      "id": "60d5c8ad-0e66-4561-8a23-51cf2033a8ae",
+      "name": "Slack Trigger1",
+      "webhookId": "b0ba5abe-42b0-497d-aaba-a563969aea64",
+      "credentials": {
+        "slackApi": {
+          "id": "TSbxLVbFQBnCVjCY",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "your-channel-id-here-confidential",
+          "mode": "id"
+        },
+        "text": "={{ $json.output }}",
+        "otherOptions": {
+          "botProfile": {
+            "imageValues": {
+              "profilePhotoType": "emoji",
+              "icon_emoji": ":robot_face:"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        -160,
+        384
+      ],
+      "id": "96c70c4a-dd65-494f-b51d-bce5cc228a4f",
+      "name": "Send a message1",
+      "webhookId": "aa36ea14-96ab-46eb-b986-1d84e403b282",
+      "credentials": {
+        "slackApi": {
+          "id": "TSbxLVbFQBnCVjCY",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Reading reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        []
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combined review": {
+      "main": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reading reviews": {
+      "main": [
+        [
+          {
+            "node": "Combined review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Vector Store": {
+      "main": [
+        [
+          {
+            "node": "Mark as Reviewed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Reviewed": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Vector Store1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Simple Vector Store1",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Trigger1": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "16db6ad1-296e-4eb1-a562-007de837dbdc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "dc847204c5daeac04624c638f2b9745023b1891d5f48f13b846f2defa3835589"
+  },
+  "id": "vil_7yDGbT1asHPelzc21",
+  "tags": []
+}
