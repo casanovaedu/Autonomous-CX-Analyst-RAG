@@ -1,27 +1,24 @@
-🚀 Autonomous CX Intelligence System
-An enterprise-grade AI solution that automates the transition from raw customer feedback to data-driven operational strategy.
+# 🚀 Autonomous CX Intelligence System (RAG)
 
-🧠 The Architecture
-This system utilizes a Dual-Track RAG (Retrieval-Augmented Generation) approach:
+An enterprise-grade AI orchestration system built in **n8n** that transforms raw customer feedback into high-level operational strategy.
 
-Data Ingestion & Reporting: Automatically ingests new reviews from Google Sheets, converts them into vector embeddings, and generates a weekly executive NPS report.
+## 🧠 System Architecture
+This project features a **Dual-Track RAG (Retrieval-Augmented Generation)** approach:
 
-Agentic Chatbot: A state-aware Slack agent that uses the vector store as a tool to answer complex stakeholder questions using statistical synthesis (n=counts) rather than anecdotes.
+- **Track 1: Ingestion & Reporting:** Periodic sync from Google Sheets to a Vector Store (RAM). Features JavaScript-based data cleaning and automated NPS calculation.
+- **Track 2: Agentic Chatbot:** A state-aware Slack agent using Gemini 2.5 Flash. It utilizes the Vector Store as a tool to answer stakeholder questions with statistical evidence (n=counts).
 
+## 🛠️ Tech Stack
+- **Orchestration:** n8n
+- **AI Models:** Google Gemini 2.5 Flash, Gemini Embeddings
+- **Database:** Simple Vector Store (In-Memory RAG)
+- **Communications:** Slack API (App Mentions & Block Kit)
 
+## 📍 How to Use
+1. Import the `.json` files from the `/workflows` folder into your n8n instance.
+2. Connect your own credentials for Google Sheets, Slack, and Google Gemini.
+3. Run the **Top Track** once to populate the Vector Store.
+4. Tag your bot in Slack to start the analysis!
 
-🛠️ Tech Stack
-Orchestration: n8n
-
-Model: Google Gemini 2.5 Flash
-
-Database: Simple Vector Store (In-Memory RAG)
-
-Integrations: Slack API, Google Sheets API
-
-📈 Key Features
-State Management: Uses "Mark as Reviewed" logic to ensure zero data duplication.
-
-Custom Logic: JavaScript-based data transformation for high-fidelity prompting.
-
-Agentic Reasoning: A system prompt designed to prioritize quantitative facts (n=counts) over qualitative fluff.
+---
+*Note: This repository contains the system architecture and logic. All company-specific data, locators, and API keys have been removed for confidentiality.*
