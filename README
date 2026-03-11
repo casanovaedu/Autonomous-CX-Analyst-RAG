@@ -1,0 +1,27 @@
+🚀 Autonomous CX Intelligence System
+An enterprise-grade AI solution that automates the transition from raw customer feedback to data-driven operational strategy.
+
+🧠 The Architecture
+This system utilizes a Dual-Track RAG (Retrieval-Augmented Generation) approach:
+
+Data Ingestion & Reporting: Automatically ingests new reviews from Google Sheets, converts them into vector embeddings, and generates a weekly executive NPS report.
+
+Agentic Chatbot: A state-aware Slack agent that uses the vector store as a tool to answer complex stakeholder questions using statistical synthesis (n=counts) rather than anecdotes.
+
+
+
+🛠️ Tech Stack
+Orchestration: n8n
+
+Model: Google Gemini 2.5 Flash
+
+Database: Simple Vector Store (In-Memory RAG)
+
+Integrations: Slack API, Google Sheets API
+
+📈 Key Features
+State Management: Uses "Mark as Reviewed" logic to ensure zero data duplication.
+
+Custom Logic: JavaScript-based data transformation for high-fidelity prompting.
+
+Agentic Reasoning: A system prompt designed to prioritize quantitative facts (n=counts) over qualitative fluff.
